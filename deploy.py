@@ -2,14 +2,16 @@
 # requires-python = ">=3.12"
 # dependencies = ["huggingface_hub>=0.34"]
 # ///
-"""Deploy to Hugging Face: public dataset (wes.db + vectors) and public Docker Space (code).
-Token: HF_TOKEN in .env (gitignored, never uploaded) or `hf auth login`. Safe to re-run: repos are reused, files re-uploaded.
+"""Publish to Hugging Face, all free tier: the exported search data goes to a public dataset, the
+site (static/) to a public static Space that reads the data straight from the dataset.
+Token: HF_TOKEN in .env (gitignored, never uploaded) or `hf auth login`. Safe to re-run.
 
-  uv run --python 3.12 deploy.py            # code + data
-  uv run --python 3.12 deploy.py --code     # code only (after UI/server changes)"""
+  uv run --python 3.12 pipeline/export_static.py   # first, if the data changed
+  uv run --python 3.12 deploy.py                   # data + site
+  uv run --python 3.12 deploy.py --site            # site only (after UI changes)
+  uv run --python 3.12 deploy.py --raw             # also back up wes.db + emb.npy to the dataset"""
 import os, sqlite3, sys, tempfile
 from pathlib import Path
-
 
 ROOT = Path(__file__).resolve().parent
 if (ROOT / ".env").exists():  # KEY=value lines; real env vars win
@@ -22,11 +24,11 @@ from huggingface_hub import HfApi  # after .env: the hub reads HF_TOKEN at impor
 api = HfApi()
 user = api.whoami()["name"]
 DATASET, SPACE = f"{user}/whole-earth-search-data", f"{user}/whole-earth-search"
+api.create_repo(DATASET, repo_type="dataset", private=False, exist_ok=True)
 
-if "--code" not in sys.argv:
-    api.create_repo(DATASET, repo_type="dataset", private=False, exist_ok=True)
+if "--raw" in sys.argv:
     with tempfile.TemporaryDirectory() as tmp:
-        # Self-contained copy: no -wal/-shm sidecars, safe while the local server has it open.
+        # Self-contained copy: no -wal/-shm sidecars, safe while something has the db open.
         db = Path(tmp) / "wes.db"
         src = sqlite3.connect(f"file:{ROOT / 'data/wes.db'}?mode=ro", uri=True)
         dst = sqlite3.connect(db)
@@ -37,9 +39,16 @@ if "--code" not in sys.argv:
             print("uploading", path.name)
             api.upload_file(path_or_fileobj=path, path_in_repo=path.name, repo_id=DATASET, repo_type="dataset")
 
-api.create_repo(SPACE, repo_type="space", space_sdk="docker", private=False, exist_ok=True)
-api.add_space_variable(SPACE, "WES_DATASET", DATASET)
-api.upload_folder(folder_path=ROOT, repo_id=SPACE, repo_type="space",
-                  allow_patterns=["Dockerfile", "README.md", "server.py", "pipeline/embed.py",
-                                  "static/*", "data/catalog.json"])
-print(f"done: https://huggingface.co/spaces/{SPACE}")
+if "--site" not in sys.argv:
+    print("uploading data/static")
+    api.upload_folder(folder_path=ROOT / "data/static", path_in_repo="static", repo_id=DATASET, repo_type="dataset")
+
+# Pin the site to the dataset commit it was published with: data and offsets can never mismatch,
+# and browsers can cache the big downloads forever.
+sha = api.dataset_info(DATASET).sha
+config = f'window.WES_DATA = "https://huggingface.co/datasets/{DATASET}/resolve/{sha}/static";\n'
+api.create_repo(SPACE, repo_type="space", space_sdk="static", private=False, exist_ok=True)
+api.upload_folder(folder_path=ROOT / "static", repo_id=SPACE, repo_type="space", ignore_patterns=["config.js"])
+api.upload_file(path_or_fileobj=config.encode(), path_in_repo="config.js", repo_id=SPACE, repo_type="space")
+api.upload_file(path_or_fileobj=ROOT / "README.md", path_in_repo="README.md", repo_id=SPACE, repo_type="space")
+print(f"data pinned at {sha[:8]}\ndone: https://huggingface.co/spaces/{SPACE}")

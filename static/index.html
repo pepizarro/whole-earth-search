@@ -208,6 +208,8 @@ details.pagetext > summary { cursor: pointer; color: var(--dim); }
   <section id="detail" hidden aria-live="polite"></section>
 </main>
 
+<script src="config.js"></script>
+<script src="wes.js"></script>
 <script>
 "use strict";
 const $ = (s) => document.querySelector(s);
@@ -271,9 +273,7 @@ const filtersBtn = $("#filters-btn"), filtersPanel = $("#filters");
 
 async function loadCatalog() {
   try {
-    const r = await fetch("/api/catalog");
-    if (!r.ok) throw new Error(r.status + " " + r.statusText);
-    catalog = await r.json();
+    catalog = await WES.catalog();
   } catch (err) {
     $("#catalog-err").hidden = false;
     $("#catalog-err").textContent = "Could not load the list of publications (" + err.message + ").";
@@ -293,7 +293,7 @@ async function loadCatalog() {
       pubs.map((p) => el("label", { class: "opt" },
         el("input", { type: "checkbox", value: p.identifier, "data-kind": "pub" }),
         el("span", { class: "tick", "aria-hidden": "true" }),
-        el("img", { src: `/cover/${encodeURIComponent(p.identifier)}.jpg`, alt: "", loading: "lazy", width: 26, height: 34, onerror: (e) => (e.target.style.visibility = "hidden") }),
+        el("img", { src: `https://archive.org/services/img/${encodeURIComponent(p.identifier)}`, alt: "", loading: "lazy", width: 26, height: 34, onerror: (e) => (e.target.style.visibility = "hidden") }),
         el("span", {}, p.title)))));
   }
   syncFilters(readURL());
@@ -358,10 +358,6 @@ function setStatus(text, isError, retry) {
   if (retry) statusEl.append(el("button", { type: "button", onclick: retry }, "Retry"));
 }
 
-async function errorText(r) {
-  try { const j = await r.json(); return j.detail || j.error || `${r.status} ${r.statusText}`; } catch { return `${r.status} ${r.statusText}`; }
-}
-
 async function runSearch(s) {
   const p = new URLSearchParams({ q: s.q });
   s.cols.forEach((c) => p.append("collection", c));
@@ -376,9 +372,10 @@ async function runSearch(s) {
   resultsEl.setAttribute("aria-busy", "true");
   setStatus("Searching…");
   try {
-    const r = await fetch("/api/search?" + key, { signal: ctl.signal });
-    if (!r.ok) throw new Error(await errorText(r));
-    const data = await r.json();
+    // First visit: the search index (~80 MB) downloads once, then the browser keeps it.
+    const data = await WES.search({ q: s.q, cols: s.cols, pubs: s.pubs, k: 30 },
+      (f) => ctl === searchCtl && setStatus(`Downloading the search index (first visit only)… ${Math.round(f * 100)}%`));
+    if (ctl !== searchCtl) return;
     const results = data.results || [];
     if (!results.length) {
       setStatus(s.cols.length || s.pubs.length ? "No pages matched within the selected filters. Try clearing some filters." : "No pages matched that search.");
@@ -387,7 +384,7 @@ async function runSearch(s) {
       resultsEl.append(...results.map(card));
     }
   } catch (err) {
-    if (err.name === "AbortError") return;
+    if (ctl !== searchCtl) return;
     searchKey = null;
     setStatus("Search failed: " + err.message, true, () => runSearch(readURL()));
   } finally {
@@ -449,11 +446,11 @@ async function loadPage(s) {
   detailEl.setAttribute("aria-busy", "true");
   detailEl.replaceChildren(backLink(s), el("p", { class: "dist", style: "font-size:1rem" }, "Loading page…"));
   try {
-    const r = await fetch(`/api/page/${encodeURIComponent(id)}/${leaf}`, { signal: ctl.signal });
-    if (!r.ok) throw new Error(await errorText(r));
-    renderPage(await r.json(), s);
+    const p = await WES.page(id, leaf);
+    if (ctl !== pageCtl) return;
+    renderPage(p, s);
   } catch (err) {
-    if (err.name === "AbortError") return;
+    if (ctl !== pageCtl) return;
     pageKey = null;
     detailEl.replaceChildren(backLink(s), el("p", { class: "dist", style: "font-size:1rem;color:#ff9b8f" }, "Could not load this page: " + err.message));
   } finally {
@@ -535,11 +532,11 @@ function render() {
     loadPage(s);
     return;
   }
-  pageKey = null;
+  pageKey = pageCtl = null;
   document.title = s.q ? `${s.q} — Whole Earth Search` : "Whole Earth Search";
   $("#examples").hidden = Boolean(s.q);
   if (s.q) runSearch(s);
-  else { searchKey = null; searchCtl?.abort(); resultsEl.replaceChildren(); setStatus(""); }
+  else { searchKey = null; searchCtl = null; resultsEl.replaceChildren(); setStatus(""); }
   if (wasDetail) {
     scrollTo(0, savedScroll);
     if (lastFocus?.isConnected) lastFocus.focus({ preventScroll: true });
@@ -548,6 +545,7 @@ function render() {
 
 loadCatalog();
 render();
+WES.warm(); // start the one-time index download now so the first search does not wait for all of it
 </script>
 </body>
 </html>

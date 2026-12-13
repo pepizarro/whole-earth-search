@@ -3,47 +3,52 @@ title: Whole Earth Search
 emoji: 🌍
 colorFrom: yellow
 colorTo: green
-sdk: docker
-app_port: 7860
+sdk: static
 ---
 
 # Whole Earth Search
 
 Semantic search over 22,464 scanned pages from 147 Whole Earth publications (1968-2002),
-a local rebuild of https://aaren.blog/projects/whole-earth-search/. OCR text comes from
-archive.org; scans are shown straight from archive.org. SQLite + bge-small-en-v1.5 + numpy.
+a rebuild of https://aaren.blog/projects/whole-earth-search/. OCR text comes from archive.org;
+scans are shown straight from archive.org.
 
 (The block above is Hugging Face Space config.)
 
+## How it works
+
+There is no server. The site is three static files (`static/`), and the search runs in the
+visitor's browser:
+
+- `static/wes.js` downloads the search index once (~80 MB: 44 MB of int8 vectors + a 34 MB
+  bge-small-en-v1.5 model run by transformers.js), keeps it in the browser's cache, embeds the
+  query and scans all 115k vectors (~60 ms).
+- Snippets and page text are sliced out of two big files with HTTP Range requests.
+- The data lives in a public Hugging Face dataset; `static/config.js` says where.
+
 ## Run locally
 
-    uv run --python 3.12 server.py           # http://127.0.0.1:8765
-    uv run --python 3.12 server.py --check   # self-test
+    cd static && python3 -m http.server 8790    # http://127.0.0.1:8790, data comes from the dataset
 
-`data/wes.db`, `data/emb.npy`, `data/emb_ids.npy` are not in git (too big). Rebuild them with
-`pipeline/fetch.py` then `pipeline/embed.py`, or download them from the dataset repo.
+## Rebuild the data
 
-## Deploy to Hugging Face (free CPU Space, public)
+    uv run --python 3.12 pipeline/fetch.py            # OCR text from archive.org -> data/wes.db
+    uv run --python 3.12 pipeline/embed.py            # vectors -> data/emb.npy
+    uv run --python 3.12 pipeline/export_static.py    # browser files -> data/static/
 
-One-time setup:
+`server.py` is the earlier Python server (same search, done server-side); `server.py --check`
+still self-tests the database and vectors. The site no longer calls it.
 
-1. Make an account at https://huggingface.co.
-2. Create a **Write** token at https://huggingface.co/settings/tokens.
-3. Put it in a `.env` file in the project folder (gitignored, never uploaded):
+## Publish (Hugging Face, free tier)
+
+1. Create a **Write** token at https://huggingface.co/settings/tokens.
+2. Put it in a `.env` file in the project folder (gitignored, never uploaded):
 
        HF_TOKEN=hf_...
 
-4. Deploy:
+3. Deploy:
 
-       uv run --python 3.12 deploy.py
+       uv run --python 3.12 deploy.py           # data + site
+       uv run --python 3.12 deploy.py --site    # site only, after UI changes
 
-   This creates `<you>/whole-earth-search-data` (public dataset, ~440 MB upload) and
-   `<you>/whole-earth-search` (public Docker Space), then prints the Space URL.
-   The first build takes a few minutes; watch it in the Space's "Logs" tab.
-
-Later:
-
-- Code/UI changes: `uv run --python 3.12 deploy.py --code` (no data re-upload).
-- New data (after enrichment + embed.py): `uv run --python 3.12 deploy.py`, then
-  "Restart" the Space (Settings) so it downloads the new files.
-- Free tier: the Space sleeps after ~48 h without visitors; the next visit wakes it (slow first load).
+This uploads `data/static/` to the dataset `<you>/whole-earth-search-data` and `static/` to
+the static Space `<you>/whole-earth-search`, pinning the site to that exact dataset commit.
