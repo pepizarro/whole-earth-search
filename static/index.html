@@ -26,8 +26,6 @@ button, input { font: inherit; color: inherit; }
 header { text-align: center; padding: 1.25rem 1rem .5rem; }
 h1 { font-weight: normal; font-size: clamp(2rem, 5vw, 3.1rem); margin: 0 0 .4rem; line-height: 1.1; }
 h1 a { color: inherit; text-decoration: none; }
-.intro { max-width: 44rem; margin: 0 auto .5rem; font-size: 1.15rem; }
-body.detail .intro, body.has-query .intro { display: none; }
 
 /* search bar */
 .bar-wrap { position: relative; max-width: 1150px; margin: 1.2rem auto 0; padding: 0 1rem; }
@@ -84,11 +82,6 @@ svg { stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round
 #status { text-align: center; color: var(--dim); margin: 1.2rem 1rem; min-height: 1.4em; }
 #status.error { color: #ff9b8f; }
 #status button { margin-left: .5rem; background: none; border: 1px solid currentColor; border-radius: 8px; padding: .1rem .6rem; cursor: pointer; }
-.examples { text-align: center; margin: 1.5rem auto; max-width: 46rem; padding: 0 1rem; }
-.examples p { color: var(--dim); margin: 0 0 .7rem; }
-.examples ul { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: .6rem; justify-content: center; }
-.examples button { background: none; border: 1px solid var(--hair); border-radius: 999px; padding: .3rem .9rem; cursor: pointer; font-size: 1.05rem; }
-.examples button:hover { border-color: var(--fg); }
 .about { max-width: 44rem; margin: 3rem auto 4rem; padding: 0 1rem; font-size: 1.15rem; }
 .about figure { margin: 2.2rem 0; }
 .about img { display: block; width: 100%; height: auto; border-radius: 6px; background: var(--well); }
@@ -169,7 +162,6 @@ details.pagetext > summary { cursor: pointer; color: var(--dim); }
 <body>
 <header>
   <h1><a href="./" data-nav="push" id="home">Whole Earth Search</a></h1>
-  <p class="intro">Semantic search across the Whole Earth publications: the Whole Earth Catalog and the journals and magazines descended from it, 1968&ndash;2002. See <a href="https://wholeearth.info">wholeearth.info</a> for the official archive.</p>
 </header>
 
 <div class="bar-wrap">
@@ -202,17 +194,13 @@ details.pagetext > summary { cursor: pointer; color: var(--dim); }
 
 <main>
   <section id="search-view">
-    <div class="examples" id="examples">
-      <p>Try a search:</p>
-      <ul></ul>
-    </div>
     <div class="about" id="about">
-      <p>This project is basically a copy of what <a href="https://aaren.blog/">Aaren Stade</a> did <a href="https://aaren.blog/projects/whole-earth-search/">here</a>. When I ran into his website the project was not working, and I was so curious I had to make it work somehow because I thought the idea was great and I'll be coming back to this a lot.</p>
+      <p>This project is basically a copy of what <a href="https://aaren.blog/">Aaren Stade</a> did <a href="https://aaren.blog/projects/whole-earth-search/">here</a>. When I ran into his website the project was not working. I thought it was such a cool idea and I was so curious I had to make it work somehow, so I replicated it with Fable and made it <a href="https://github.com/pepizarro/whole-earth-search">open source</a>. Highly recommend Aaren's website, go check it out!</p>
       <figure>
         <img src="first-page.jpg" width="1241" height="1400" loading="lazy" alt="Scanned page headed FUNCTION and PURPOSE. Purpose reads: We are as gods and might as well get good at it. So far, remotely done power and glory, as via government, big business, formal education, church, has succeeded to the point where gross defects obscure actual gains. In response to this dilemma and to these gains a realm of intimate, personal power is developing: power of the individual to conduct his own education, find his own inspiration, shape his own environment, and share his adventure with whoever is interested. Tools that aid this process are sought and promoted by the Whole Earth Catalog.">
         <figcaption>The first page of the first edition of the Whole Earth Catalog, Fall 1968.</figcaption>
       </figure>
-      <p>Whole Earth Catalog's idea of the individuals shaping their own environments really resonates with me and I believe now it's easier than ever to build and customize your own software and tools. This has a great potential of boosting creativity and making the most out of technology.</p>
+      <p>Whole Earth Catalog's idea of the individuals shaping their own environments really resonates with me, and I believe that now, it's easier than ever to build and customize your own software and tools.</p>
     </div>
     <p id="status" role="status" aria-live="polite"></p>
     <ul id="results" aria-label="Search results"></ul>
@@ -238,8 +226,6 @@ function el(tag, props = {}, ...kids) {
   return n;
 }
 const svgArrow = (d) => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("aria-hidden", "true"); const p = document.createElementNS(s.namespaceURI, "path"); p.setAttribute("d", d); s.append(p); return s; };
-
-const EXAMPLES = ["soft technology of log houses", "geodesic domes", "personal computers", "organic gardening", "solar water heating", "whole systems thinking"];
 
 /* ---------- URL state ---------- */
 function readURL() {
@@ -362,7 +348,6 @@ $("#form").addEventListener("submit", (e) => {
   searchKey = s.q === readURL().q ? null : searchKey; // Enter on the same query re-runs it
   go(s);
 });
-$("#examples ul").append(...EXAMPLES.map((q) => el("li", {}, el("button", { type: "button", onclick: () => go({ ...readURL(), q, page: null }) }, q))));
 
 function setStatus(text, isError, retry) {
   statusEl.className = isError ? "error" : "";
@@ -534,7 +519,6 @@ function render() {
   const wasDetail = !detailEl.hidden;
   if (document.activeElement !== input) input.value = s.q;
   syncFilters(s);
-  document.body.classList.toggle("has-query", Boolean(s.q));
   document.body.classList.toggle("detail", Boolean(s.page));
   detailEl.hidden = !s.page;
   $("#search-view").hidden = Boolean(s.page);
@@ -546,7 +530,7 @@ function render() {
   }
   pageKey = pageCtl = null;
   document.title = s.q ? `${s.q} — Whole Earth Search` : "Whole Earth Search";
-  $("#examples").hidden = $("#about").hidden = Boolean(s.q);
+  $("#about").hidden = Boolean(s.q);
   if (s.q) runSearch(s);
   else { searchKey = null; searchCtl = null; resultsEl.replaceChildren(); setStatus(""); }
   if (wasDetail) {
