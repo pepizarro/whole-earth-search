@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Whole Earth Search</title>
+<style>
+:root {
+  --fg: #fff; --dim: #a8a8a8; --faint: #6f6f6f; --line: #fff; --hair: #555;
+  --link: #7aa2ff; --sel: #1f2b44; --focus: #ffd75e; --bg: #000; --well: #161616;
+}
+* { box-sizing: border-box; }
+html { color-scheme: dark; }
+body {
+  margin: 0; background: var(--bg); color: var(--fg);
+  font-family: "Times New Roman", Times, ui-serif, Georgia, serif;
+  font-size: 18px; line-height: 1.45;
+}
+a { color: var(--link); }
+button, input { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+[tabindex="-1"]:focus { outline: none; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+[hidden] { display: none !important; }
+
+header { text-align: center; padding: 1.25rem 1rem .5rem; }
+h1 { font-weight: normal; font-size: clamp(2rem, 5vw, 3.1rem); margin: 0 0 .4rem; line-height: 1.1; }
+h1 a { color: inherit; text-decoration: none; }
+.intro { max-width: 44rem; margin: 0 auto .5rem; font-size: 1.15rem; }
+body.detail .intro, body.has-query .intro { display: none; }
+
+/* search bar */
+.bar-wrap { position: relative; max-width: 1150px; margin: 1.2rem auto 0; padding: 0 1rem; }
+body.detail .bar-wrap { display: none; }
+.bar { display: flex; gap: .6rem; }
+.field { flex: 1; position: relative; border: 1px solid var(--line); border-radius: 14px; min-width: 0; }
+.field:focus-within { box-shadow: 0 0 0 2px var(--focus); }
+.field input {
+  width: 100%; background: transparent; border: 0; outline: none;
+  font-size: 1.45rem; padding: .55rem 3.2rem .55rem 1rem; -webkit-appearance: none; appearance: none;
+}
+.field input::-webkit-search-cancel-button { filter: invert(1); }
+.icon-btn {
+  background: transparent; border: 0; cursor: pointer; padding: .4rem; display: grid; place-items: center; border-radius: 8px;
+}
+.field .icon-btn { position: absolute; right: .45rem; top: 50%; transform: translateY(-50%); }
+svg { stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; }
+.filters-btn {
+  border: 1px solid var(--line); border-radius: 14px; background: transparent; cursor: pointer;
+  padding: 0 1rem; display: flex; align-items: center; gap: .45rem; white-space: nowrap; font-size: 1.15rem;
+}
+.filters-btn[aria-expanded="true"] { background: #111; }
+
+/* filters panel */
+#filters {
+  position: absolute; right: 1rem; top: calc(100% + .6rem); z-index: 20; width: min(28rem, calc(100% - 2rem));
+  background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: .9rem 1rem 1rem;
+  max-height: min(80vh, 46rem); overflow: auto; box-shadow: 0 12px 40px #000c;
+}
+#filters h2 { font-size: 1.3rem; font-weight: normal; margin: .2rem 0 .3rem; }
+#filters h2 + details { margin-bottom: .8rem; }
+.ms > summary {
+  list-style: none; cursor: pointer; border: 1px solid var(--line); border-radius: 10px;
+  padding: .45rem 1rem; font-size: 1.2rem; display: flex; justify-content: space-between; align-items: center;
+}
+.ms > summary::-webkit-details-marker { display: none; }
+.ms > summary::after { content: ""; width: .55rem; height: .55rem; border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-25%) rotate(45deg); transition: transform .15s; }
+.ms[open] > summary::after { transform: translateY(25%) rotate(-135deg); }
+.opts { margin-top: .5rem; border: 1px solid var(--hair); border-radius: 10px; padding: .3rem 0; max-height: 50vh; overflow: auto; }
+.opt { display: flex; align-items: center; gap: .6rem; padding: .45rem .9rem; cursor: pointer; }
+.opt:hover { background: #111; }
+.opt:has(input:checked) { background: var(--sel); }
+.opt:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: -2px; }
+.opt input { position: absolute; opacity: 0; pointer-events: none; }
+.tick { width: 1rem; flex: none; text-align: center; }
+.opt:has(input:checked) .tick::before { content: "\2713"; }
+.opt img { width: 26px; height: 34px; object-fit: cover; flex: none; background: var(--well); }
+.group-h { font-weight: bold; font-size: 1.2rem; padding: .5rem .9rem .2rem; }
+.clear { display: flex; align-items: center; gap: .6rem; width: 100%; text-align: left; background: none; border: 0; padding: .45rem .9rem; cursor: pointer; }
+.clear:hover { background: #111; }
+.clear:disabled { color: var(--faint); cursor: default; background: none; }
+
+/* states */
+#status { text-align: center; color: var(--dim); margin: 1.2rem 1rem; min-height: 1.4em; }
+#status.error { color: #ff9b8f; }
+#status button { margin-left: .5rem; background: none; border: 1px solid currentColor; border-radius: 8px; padding: .1rem .6rem; cursor: pointer; }
+.examples { text-align: center; margin: 1.5rem auto; max-width: 46rem; padding: 0 1rem; }
+.examples p { color: var(--dim); margin: 0 0 .7rem; }
+.examples ul { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: .6rem; justify-content: center; }
+.examples button { background: none; border: 1px solid var(--hair); border-radius: 999px; padding: .3rem .9rem; cursor: pointer; font-size: 1.05rem; }
+.examples button:hover { border-color: var(--fg); }
+
+/* result cards */
+#results {
+  list-style: none; margin: 1.5rem auto 3rem; padding: 0 1.5rem; max-width: 1800px;
+  display: grid; gap: 2rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+}
+.card { border: 1px solid var(--line); border-radius: 16px; overflow: hidden; display: flex; flex-direction: column; min-width: 0; }
+.card .top { flex: 1; display: flex; flex-direction: column; padding: .9rem 1.1rem .7rem; gap: .9rem; }
+.card .src { color: var(--dim); font-size: .95rem; margin: 0; }
+.card .match {
+  flex: 1; color: var(--fg); text-decoration: none; font-size: 1.22rem; line-height: 1.5;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; overflow-wrap: anywhere;
+}
+.card .match:hover { text-decoration: underline; text-decoration-color: var(--faint); }
+.card .row { display: flex; align-items: baseline; gap: .7rem; flex-wrap: wrap; }
+.dist { color: var(--faint); font-size: .8rem; }
+.stepper { margin-left: auto; display: flex; align-items: center; gap: .2rem; white-space: nowrap; }
+.stepper button { background: none; border: 0; cursor: pointer; padding: .1rem .55rem; font-size: 1.1rem; border-radius: 6px; }
+.stepper button:hover { background: #222; }
+.card > a.scan-link { display: block; }
+
+.scan { position: relative; aspect-ratio: 3 / 4; background: var(--well); overflow: hidden; }
+.scan::before { content: "Loading scan\2026"; position: absolute; inset: 0; display: grid; place-items: center; color: var(--faint); font-size: .95rem; }
+.scan.loaded::before { content: none; }
+.scan.failed::before { content: "Scan unavailable"; }
+.scan img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; opacity: 0; transition: opacity .25s; }
+.scan.loaded img { opacity: 1; }
+
+/* detail view */
+#detail { max-width: 1500px; margin: 1.5rem auto 0; padding: 0 1.5rem 1rem; }
+.back { display: inline-block; margin-bottom: .8rem; }
+.detail-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); gap: 1.5rem; align-items: start; }
+.detail-grid .scan { border-radius: 10px; aspect-ratio: 3 / 4; max-height: calc(100vh - 13.5rem); position: sticky; top: 1rem; }
+.detail-grid .scan img { object-fit: contain; object-position: center; }
+.panel { border: 1px solid var(--line); border-radius: 12px; padding: 1.1rem 1.3rem; max-height: calc(100vh - 13.5rem); min-height: 20rem; overflow: auto; position: sticky; top: 1rem; }
+.panel h2 { font-size: 1.6rem; margin: 0; line-height: 1.2; }
+.panel h3 { font-size: 1.3rem; margin: .1rem 0; }
+.panel .pg { margin: 0 0 .9rem; font-size: 1.15rem; }
+.panel .pg span { color: var(--faint); font-size: .85rem; margin-left: .4rem; }
+.panel .summary { font-size: 1.18rem; line-height: 1.6; }
+.topics { list-style: none; padding: 0; margin: 0; }
+.topics li { border-top: 1px solid var(--hair); padding: .9rem 0; }
+.topics a { font-weight: bold; font-size: 1.12rem; }
+.topics p { margin: .2rem 0 0; }
+.tags { border-top: 1px solid var(--hair); padding-top: .9rem; font-size: .95rem; margin: 0; }
+.ocr {
+  white-space: pre-line; font-size: 1rem; line-height: 1.55;
+  background: var(--well); border-radius: 8px; padding: .8rem 1rem; overflow-wrap: anywhere; margin: .4rem 0 0;
+}
+.ocr-h { font-size: 1rem; color: var(--dim); font-weight: normal; margin: 0; }
+details.pagetext { border-top: 1px solid var(--hair); padding-top: .8rem; margin-top: .3rem; }
+details.pagetext > summary { cursor: pointer; color: var(--dim); }
+.ext { margin: 1rem 0 0; font-size: .92rem; }
+.pager { display: flex; justify-content: space-between; gap: 1rem; margin-top: .5rem; position: sticky; bottom: 0; padding: .3rem 0; background: linear-gradient(#0000, #000 35%); }
+.pager a, .pager span { display: inline-flex; flex-direction: column; align-items: center; color: var(--fg); text-decoration: none; padding: .3rem .5rem; border-radius: 8px; font-size: 1.1rem; }
+.pager a:hover { background: #151515; }
+.pager span { visibility: hidden; }
+.pager svg { width: 28px; height: 28px; }
+
+@media (max-width: 800px) {
+  body { font-size: 17px; }
+  #results { padding: 0 .8rem; gap: 1.2rem; }
+  #detail { padding: 0 .8rem 1rem; }
+  .detail-grid { grid-template-columns: 1fr; }
+  .detail-grid .scan, .panel { position: static; }
+  .panel { max-height: none; }
+  .filters-btn span { display: none; }
+  .filters-btn { padding: 0 .75rem; }
+  .field input { font-size: 1.2rem; }
+  #filters { left: 1rem; right: 1rem; width: auto; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1><a href="./" data-nav="push" id="home">Whole Earth Search</a></h1>
+  <p class="intro">Semantic search across the Whole Earth publications: the Whole Earth Catalog and the journals and magazines descended from it, 1968&ndash;2002. See <a href="https://wholeearth.info">wholeearth.info</a> for the official archive.</p>
+</header>
+
+<div class="bar-wrap">
+  <form class="bar" role="search" id="form">
+    <div class="field">
+      <label class="sr-only" for="q">Search the Whole Earth publications</label>
+      <input id="q" type="search" name="q" autocomplete="off" placeholder="Search the catalogs&hellip;" enterkeyhint="search">
+      <button class="icon-btn" type="submit" aria-label="Search">
+        <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>
+      </button>
+    </div>
+    <button class="filters-btn" type="button" id="filters-btn" aria-expanded="false" aria-controls="filters">
+      <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M7 12h10M10 18h4"/></svg>
+      <span>Filters</span><b id="filter-count"></b>
+    </button>
+  </form>
+  <div id="filters" hidden role="dialog" aria-label="Filters">
+    <h2>Collections</h2>
+    <details class="ms" id="ms-col"><summary id="col-sum">All collections</summary><div class="opts" id="col-opts"></div></details>
+    <h2>Publications</h2>
+    <details class="ms" id="ms-pub"><summary id="pub-sum">All publications</summary>
+      <div class="opts">
+        <button type="button" class="clear" id="clear-pubs"><span class="tick" aria-hidden="true">&#x2715;</span>Clear Selection</button>
+        <div id="pub-opts"></div>
+      </div>
+    </details>
+    <p id="catalog-err" class="dist" hidden></p>
+  </div>
+</div>
+
+<main>
+  <section id="search-view">
+    <div class="examples" id="examples">
+      <p>Try a search:</p>
+      <ul></ul>
+    </div>
+    <p id="status" role="status" aria-live="polite"></p>
+    <ul id="results" aria-label="Search results"></ul>
+  </section>
+  <section id="detail" hidden aria-live="polite"></section>
+</main>
+
+<script>
+"use strict";
+const $ = (s) => document.querySelector(s);
+// DOM builder: strings become text nodes, so API text is never parsed as HTML.
+function el(tag, props = {}, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (v == null || v === false) continue;
+    if (k === "class") n.className = v;
+    else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else n.setAttribute(k, v);
+  }
+  n.append(...kids.flat().filter((k) => k != null && k !== false));
+  return n;
+}
+const svgArrow = (d) => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("aria-hidden", "true"); const p = document.createElementNS(s.namespaceURI, "path"); p.setAttribute("d", d); s.append(p); return s; };
+
+const EXAMPLES = ["soft technology of log houses", "geodesic domes", "personal computers", "organic gardening", "solar water heating", "whole systems thinking"];
+
+/* ---------- URL state ---------- */
+function readURL() {
+  const u = new URLSearchParams(location.search);
+  return { q: (u.get("q") || "").trim(), cols: u.getAll("collection"), pubs: u.getAll("publication"), page: u.get("page") };
+}
+function toURL(s) {
+  const u = new URLSearchParams();
+  if (s.q) u.set("q", s.q);
+  s.cols.forEach((c) => u.append("collection", c));
+  s.pubs.forEach((p) => u.append("publication", p));
+  if (s.page) u.set("page", s.page);
+  const qs = u.toString();
+  return qs ? "?" + qs : location.pathname;
+}
+function go(s, mode = "push", state = null) {
+  history[mode === "replace" ? "replaceState" : "pushState"](mode === "replace" ? history.state : state, "", toURL(s));
+  render();
+}
+// Only follow http(s) or same-origin URLs from the API (blocks javascript: etc.).
+const safeUrl = (u) => { try { const x = new URL(u, location.href); return /^https?:$/.test(x.protocol) ? x.href : null; } catch { return null; } };
+const pageLabel = (r) => (r.page_label != null && r.page_label !== "" ? r.page_label : r.leaf + 1);
+const pageHref = (id, leaf, s = readURL()) => toURL({ ...s, page: `${id}/${leaf}` });
+const searchHref = (q, s = readURL()) => toURL({ ...s, q, page: null });
+
+// Internal links carry real hrefs (so open-in-new-tab works) and data-nav for in-app routing.
+document.addEventListener("click", (e) => {
+  const a = e.target.closest("a[data-nav]");
+  if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  const mode = a.dataset.nav;
+  if (mode === "open") { lastFocus = a; savedScroll = scrollY; }
+  if (mode === "replace") history.replaceState(history.state, "", a.getAttribute("href"));
+  else history.pushState(mode === "open" ? { fromResults: true } : null, "", a.getAttribute("href"));
+  render();
+});
+window.addEventListener("popstate", render);
+
+/* ---------- catalog + filters ---------- */
+let catalog = null;
+const pubsByCol = new Map();
+const filtersBtn = $("#filters-btn"), filtersPanel = $("#filters");
+
+async function loadCatalog() {
+  try {
+    const r = await fetch("/api/catalog");
+    if (!r.ok) throw new Error(r.status + " " + r.statusText);
+    catalog = await r.json();
+  } catch (err) {
+    $("#catalog-err").hidden = false;
+    $("#catalog-err").textContent = "Could not load the list of publications (" + err.message + ").";
+    return;
+  }
+  const colOpts = $("#col-opts"), pubOpts = $("#pub-opts");
+  for (const c of catalog.collections) pubsByCol.set(c.title, []);
+  for (const p of catalog.publications) {
+    if (!pubsByCol.has(p.collection)) pubsByCol.set(p.collection, []);
+    pubsByCol.get(p.collection).push(p);
+  }
+  for (const [col, pubs] of pubsByCol) {
+    colOpts.append(el("label", { class: "opt" }, el("input", { type: "checkbox", value: col, "data-kind": "col" }), el("span", { class: "tick", "aria-hidden": "true" }), col));
+    const groupId = "grp-" + Math.random().toString(36).slice(2);
+    pubOpts.append(el("div", { role: "group", "aria-labelledby": groupId, "data-col": col },
+      el("div", { class: "group-h", id: groupId }, col),
+      pubs.map((p) => el("label", { class: "opt" },
+        el("input", { type: "checkbox", value: p.identifier, "data-kind": "pub" }),
+        el("span", { class: "tick", "aria-hidden": "true" }),
+        el("img", { src: `/cover/${encodeURIComponent(p.identifier)}.jpg`, alt: "", loading: "lazy", width: 26, height: 34, onerror: (e) => (e.target.style.visibility = "hidden") }),
+        el("span", {}, p.title)))));
+  }
+  syncFilters(readURL());
+}
+
+function syncFilters(s) {
+  const active = s.cols.length + s.pubs.length;
+  $("#filter-count").textContent = active ? `(${active})` : "";
+  filtersBtn.setAttribute("aria-label", active ? `Filters, ${active} active` : "Filters");
+  if (!catalog) return;
+  for (const i of document.querySelectorAll("#filters input")) {
+    i.checked = (i.dataset.kind === "col" ? s.cols : s.pubs).includes(i.value);
+  }
+  for (const g of document.querySelectorAll("#pub-opts > [data-col]")) g.hidden = s.cols.length > 0 && !s.cols.includes(g.dataset.col);
+  const n = (a, all) => (a.length ? `${a.length} selected` : all);
+  $("#col-sum").textContent = n(s.cols, "All collections");
+  $("#pub-sum").textContent = n(s.pubs, s.cols.length ? "All in selected collections" : "All publications");
+  $("#clear-pubs").disabled = !s.pubs.length;
+}
+
+$("#filters").addEventListener("change", (e) => {
+  const s = readURL();
+  if (e.target.dataset.kind === "col") {
+    s.cols = [...document.querySelectorAll('#col-opts input:checked')].map((i) => i.value);
+    // Drop selected publications that fall outside the chosen collections.
+    const allowed = new Set(s.cols.flatMap((c) => (pubsByCol.get(c) || []).map((p) => p.identifier)));
+    if (s.cols.length) s.pubs = s.pubs.filter((p) => allowed.has(p));
+  } else {
+    s.pubs = [...document.querySelectorAll('#pub-opts > :not([hidden]) input:checked')].map((i) => i.value);
+  }
+  go(s, "replace");
+});
+$("#clear-pubs").addEventListener("click", () => { const s = readURL(); s.pubs = []; go(s, "replace"); });
+
+function setFilters(open) {
+  filtersPanel.hidden = !open;
+  filtersBtn.setAttribute("aria-expanded", String(open));
+  if (open) ($("#filters summary")).focus();
+}
+filtersBtn.addEventListener("click", () => setFilters(filtersPanel.hidden));
+document.addEventListener("pointerdown", (e) => {
+  if (!filtersPanel.hidden && !filtersPanel.contains(e.target) && !filtersBtn.contains(e.target)) setFilters(false);
+});
+
+/* ---------- search ---------- */
+const input = $("#q"), statusEl = $("#status"), resultsEl = $("#results");
+let searchKey = null, searchCtl = null, savedScroll = 0, lastFocus = null;
+
+$("#form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const s = readURL();
+  s.q = input.value.trim();
+  s.page = null;
+  searchKey = s.q === readURL().q ? null : searchKey; // Enter on the same query re-runs it
+  go(s);
+});
+$("#examples ul").append(...EXAMPLES.map((q) => el("li", {}, el("button", { type: "button", onclick: () => go({ ...readURL(), q, page: null }) }, q))));
+
+function setStatus(text, isError, retry) {
+  statusEl.className = isError ? "error" : "";
+  statusEl.replaceChildren(text);
+  if (retry) statusEl.append(el("button", { type: "button", onclick: retry }, "Retry"));
+}
+
+async function errorText(r) {
+  try { const j = await r.json(); return j.detail || j.error || `${r.status} ${r.statusText}`; } catch { return `${r.status} ${r.statusText}`; }
+}
+
+async function runSearch(s) {
+  const p = new URLSearchParams({ q: s.q });
+  s.cols.forEach((c) => p.append("collection", c));
+  s.pubs.forEach((x) => p.append("publication", x));
+  p.set("k", "30");
+  const key = p.toString();
+  if (key === searchKey) return;
+  searchKey = key;
+  searchCtl?.abort();
+  const ctl = (searchCtl = new AbortController());
+  resultsEl.replaceChildren();
+  resultsEl.setAttribute("aria-busy", "true");
+  setStatus("Searching…");
+  try {
+    const r = await fetch("/api/search?" + key, { signal: ctl.signal });
+    if (!r.ok) throw new Error(await errorText(r));
+    const data = await r.json();
+    const results = data.results || [];
+    if (!results.length) {
+      setStatus(s.cols.length || s.pubs.length ? "No pages matched within the selected filters. Try clearing some filters." : "No pages matched that search.");
+    } else {
+      setStatus(`${results.length} page${results.length === 1 ? "" : "s"}`);
+      resultsEl.append(...results.map(card));
+    }
+  } catch (err) {
+    if (err.name === "AbortError") return;
+    searchKey = null;
+    setStatus("Search failed: " + err.message, true, () => runSearch(readURL()));
+  } finally {
+    if (ctl === searchCtl) resultsEl.removeAttribute("aria-busy");
+  }
+}
+
+function scan(src, alt) {
+  const w = el("div", { class: "scan" });
+  const img = el("img", { src, alt, loading: "lazy", decoding: "async" });
+  img.addEventListener("load", () => w.classList.add("loaded"));
+  img.addEventListener("error", () => w.classList.add("failed"));
+  w.append(img);
+  return w;
+}
+
+function card(r) {
+  const matches = r.matches?.length ? r.matches : [{ kind: "text", title: null, text: "", distance: NaN }];
+  const href = pageHref(r.identifier, r.leaf);
+  const label = pageLabel(r);
+  const text = el("a", { class: "match", href, "data-nav": "open" });
+  const dist = el("span", { class: "dist" });
+  const count = el("span", { "aria-live": "polite" });
+  let i = 0;
+  const show = () => {
+    const m = matches[i];
+    text.replaceChildren(m.title ? `${m.title}: ${m.text}` : m.text || "(no text)");
+    dist.textContent = Number.isFinite(m.distance) ? `distance: ${m.distance.toFixed(2)}` : "";
+    count.textContent = `${i + 1} / ${matches.length} results`;
+  };
+  const step = (d) => { i = (i + d + matches.length) % matches.length; show(); };
+  show();
+  return el("li", { class: "card" },
+    el("div", { class: "top" },
+      el("p", { class: "src" }, `${r.collection} - ${r.publication}`),
+      text,
+      el("div", { class: "row" },
+        el("span", {}, `Page: ${label}`), dist,
+        matches.length > 1 && el("span", { class: "stepper" },
+          el("button", { type: "button", "aria-label": "Previous match on this page", onclick: () => step(-1) }, "<"),
+          count,
+          el("button", { type: "button", "aria-label": "Next match on this page", onclick: () => step(1) }, ">")))),
+    el("a", { class: "scan-link", href, "data-nav": "open", tabindex: "-1" },
+      scan(r.image, `Scan of ${r.publication}, page ${label}`)));
+}
+
+/* ---------- page detail ---------- */
+const detailEl = $("#detail");
+let pageKey = null, pageCtl = null;
+
+async function loadPage(s) {
+  const cut = s.page.lastIndexOf("/");
+  const id = s.page.slice(0, cut), leaf = Number(s.page.slice(cut + 1));
+  if (cut < 1 || !Number.isInteger(leaf)) { detailEl.replaceChildren(backLink(s), el("p", {}, "That page address is not valid.")); return; }
+  if (pageKey === s.page) return;
+  pageKey = s.page;
+  pageCtl?.abort();
+  const ctl = (pageCtl = new AbortController());
+  detailEl.setAttribute("aria-busy", "true");
+  detailEl.replaceChildren(backLink(s), el("p", { class: "dist", style: "font-size:1rem" }, "Loading page…"));
+  try {
+    const r = await fetch(`/api/page/${encodeURIComponent(id)}/${leaf}`, { signal: ctl.signal });
+    if (!r.ok) throw new Error(await errorText(r));
+    renderPage(await r.json(), s);
+  } catch (err) {
+    if (err.name === "AbortError") return;
+    pageKey = null;
+    detailEl.replaceChildren(backLink(s), el("p", { class: "dist", style: "font-size:1rem;color:#ff9b8f" }, "Could not load this page: " + err.message));
+  } finally {
+    if (ctl === pageCtl) detailEl.removeAttribute("aria-busy");
+  }
+}
+
+function backLink(s) {
+  return el("a", { class: "back", href: toURL({ ...s, page: null }), onclick: (e) => { e.preventDefault(); closeDetail(); } },
+    s.q ? "← Back to results" : "← New search");
+}
+
+function renderPage(p, s) {
+  const label = pageLabel(p);
+  document.title = `${p.publication}, page ${label} — Whole Earth Search`;
+  const topics = p.topics || [], tags = p.tags || [];
+  const enriched = Boolean(p.summary) || topics.length > 0 || tags.length > 0;
+  const text = (p.text || "").trim();
+  const ocr = el("div", { class: "ocr", tabindex: "0", role: "region", "aria-label": "Page text" }, text || "No text was recognized on this page.");
+  const heading = el("h2", { tabindex: "-1" }, p.collection);
+  const nav = (leaf, dir) => leaf == null
+    ? el("span", { "aria-hidden": "true" }, " ")
+    : el("a", { href: pageHref(p.identifier, leaf, s), "data-nav": "replace", rel: dir, id: dir },
+        svgArrow(dir === "prev" ? "M20 12H4m6-6-6 6 6 6" : "M4 12h16m-6-6 6 6-6 6"),
+        dir === "prev" ? "Previous page" : "Next page");
+
+  detailEl.replaceChildren(
+    backLink(s),
+    el("div", { class: "detail-grid" },
+      el("a", { href: safeUrl(p.image), target: "_blank", rel: "noopener", title: "Open full-size scan" }, scan(p.image, `Scan of ${p.publication}, page ${label}`)),
+      el("article", { class: "panel" },
+        heading,
+        el("h3", {}, p.publication),
+        el("p", { class: "pg" }, `Page: ${label}`, p.pages ? el("span", {}, `scan ${p.leaf + 1} of ${p.pages}`) : null),
+        p.summary && el("p", { class: "summary" }, p.summary),
+        topics.length > 0 && el("ul", { class: "topics" }, topics.map((t) => el("li", {},
+          el("a", { href: searchHref(t.title, s), "data-nav": "push" }, t.title),
+          t.summary && el("p", {}, t.summary)))),
+        tags.length > 0 && el("p", { class: "tags" }, el("b", {}, "Topic Tags: "),
+          tags.flatMap((t, i) => [i ? ", " : null, el("a", { href: searchHref(t, s), "data-nav": "push" }, t)])),
+        enriched
+          ? el("details", { class: "pagetext" }, el("summary", {}, "Page text"), ocr)
+          : [el("h4", { class: "ocr-h" }, "Page text (OCR)"), ocr],
+        safeUrl(p.archive_url) && el("p", { class: "ext" }, el("a", { href: safeUrl(p.archive_url), target: "_blank", rel: "noopener" }, "View on archive.org ↗")))),
+    el("nav", { class: "pager", "aria-label": "Pages in this issue" }, nav(p.prev_leaf, "prev"), nav(p.next_leaf, "next")));
+  if (!detailEl.contains(document.activeElement)) heading.focus({ preventScroll: true });
+}
+
+function closeDetail() {
+  if (history.state?.fromResults) history.back();
+  else go({ ...readURL(), page: null });
+}
+
+/* ---------- keyboard ---------- */
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    if (!filtersPanel.hidden) { setFilters(false); filtersBtn.focus(); return; }
+    if (!detailEl.hidden) { closeDetail(); return; }
+  }
+  if (detailEl.hidden || e.altKey || e.ctrlKey || e.metaKey) return;
+  if (e.target.closest("input, textarea, select, .ocr")) return;
+  const target = e.key === "ArrowLeft" ? "#prev" : e.key === "ArrowRight" ? "#next" : null;
+  if (target && $(target)) { e.preventDefault(); $(target).click(); }
+});
+
+/* ---------- render ---------- */
+function render() {
+  const s = readURL();
+  const wasDetail = !detailEl.hidden;
+  if (document.activeElement !== input) input.value = s.q;
+  syncFilters(s);
+  document.body.classList.toggle("has-query", Boolean(s.q));
+  document.body.classList.toggle("detail", Boolean(s.page));
+  detailEl.hidden = !s.page;
+  $("#search-view").hidden = Boolean(s.page);
+  if (s.page) {
+    setFilters(false);
+    if (!wasDetail) scrollTo(0, 0);
+    loadPage(s);
+    return;
+  }
+  pageKey = null;
+  document.title = s.q ? `${s.q} — Whole Earth Search` : "Whole Earth Search";
+  $("#examples").hidden = Boolean(s.q);
+  if (s.q) runSearch(s);
+  else { searchKey = null; searchCtl?.abort(); resultsEl.replaceChildren(); setStatus(""); }
+  if (wasDetail) {
+    scrollTo(0, savedScroll);
+    if (lastFocus?.isConnected) lastFocus.focus({ preventScroll: true });
+  }
+}
+
+loadCatalog();
+render();
+</script>
+</body>
+</html>

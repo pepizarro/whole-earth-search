@@ -1,0 +1,6 @@
+__pycache__/
+.ruff_cache/
+.DS_Store
+# built artifacts: too big for GitHub (100 MB/file), rebuilt by pipeline/ or hosted elsewhere
+data/*
+!data/catalog.json
