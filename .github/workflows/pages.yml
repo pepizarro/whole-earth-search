@@ -1,0 +1,33 @@
+# Publishes static/ to GitHub Pages on every push to main.
+name: pages
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pin the site to the current dataset commit
+        # Same as deploy.py: an exact commit means data files can never mismatch and browsers keep the big download.
+        run: |
+          sha=$(curl -fsS https://huggingface.co/api/datasets/pepizarro/whole-earth-search-data | jq -er .sha)
+          echo "window.WES_DATA = \"https://huggingface.co/datasets/pepizarro/whole-earth-search-data/resolve/$sha/static\";" > static/config.js
+          cat static/config.js
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: static
+      - id: deploy
+        uses: actions/deploy-pages@v4
