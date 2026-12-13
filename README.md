@@ -29,9 +29,9 @@ One-time setup:
 
 1. Make an account at https://huggingface.co.
 2. Create a **Write** token at https://huggingface.co/settings/tokens.
-3. Log in with it (it asks for the token; don't paste it anywhere else):
+3. Put it in a `.env` file in the project folder (gitignored, never uploaded):
 
-       uvx --from huggingface_hub hf auth login
+       HF_TOKEN=hf_...
 
 4. Deploy:
 

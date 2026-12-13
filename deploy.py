@@ -3,16 +3,22 @@
 # dependencies = ["huggingface_hub>=0.34"]
 # ///
 """Deploy to Hugging Face: public dataset (wes.db + vectors) and public Docker Space (code).
-Needs `hf auth login` (write token) first. Safe to re-run: repos are reused, files re-uploaded.
+Token: HF_TOKEN in .env (gitignored, never uploaded) or `hf auth login`. Safe to re-run: repos are reused, files re-uploaded.
 
   uv run --python 3.12 deploy.py            # code + data
   uv run --python 3.12 deploy.py --code     # code only (after UI/server changes)"""
-import sqlite3, sys, tempfile
+import os, sqlite3, sys, tempfile
 from pathlib import Path
 
-from huggingface_hub import HfApi
 
 ROOT = Path(__file__).resolve().parent
+if (ROOT / ".env").exists():  # KEY=value lines; real env vars win
+    for line in (ROOT / ".env").read_text().splitlines():
+        if "=" in line and not line.lstrip().startswith("#"):
+            k, v = line.split("=", 1)
+            os.environ.setdefault(k.strip(), v.strip())
+from huggingface_hub import HfApi  # after .env: the hub reads HF_TOKEN at import
+
 api = HfApi()
 user = api.whoami()["name"]
 DATASET, SPACE = f"{user}/whole-earth-search-data", f"{user}/whole-earth-search"
